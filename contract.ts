@@ -1,6 +1,7 @@
 // The model provider kind (`ninerouter.router`): a 9router gateway at an address, its models the gateway's live
 // catalog (`GET /v1/models`), its key the one in a file on the server (mode 600). It is seeded: one gateway, made by
 // this plugin's own server code, never by a person's form. Data only: every facet imports it.
+import { arr, bool, type IdOf, num, obj, type Static, str } from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { ninerouterPlugin } from "./plugin.ts";
 
@@ -25,13 +26,25 @@ export const NinerouterKind = ninerouterPlugin.thing("router", {
 	ticks: {},
 });
 
-/** One model of the gateway's catalog, as pi-ai's definition needs it (the parts the gateway answers). */
-export type CatalogModel = {
-	readonly id: string;
-	readonly name: string;
-	readonly contextWindow: number;
-	readonly maxTokens: number;
-	readonly reasoning: boolean;
-	readonly input: string[];
-	readonly cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
-};
+/** The gateway itself: seeded once, so its id is the one thing of the kind. */
+export type RouterId = IdOf<typeof NinerouterKind>;
+export const RouterId = str<RouterId>();
+
+/**
+ * One model of the gateway's catalog, as pi-ai's definition needs it (the parts the gateway answers). Stored with the
+ * catalog: a gateway that answers nothing at boot still lists the models it listed last.
+ */
+export const StoredModel = obj({
+	id: str(),
+	name: str(),
+	contextWindow: num(),
+	maxTokens: num(),
+	reasoning: bool(),
+	input: arr(str()),
+	cost: obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() }),
+});
+export type CatalogModel = Static<typeof StoredModel>;
+
+/** A gateway's catalog as it is kept: its models and when they were last fetched (`0`: never). */
+export const StoredCatalog = obj({ fetchedAt: num(), models: arr(StoredModel) });
+export type StoredCatalog = Static<typeof StoredCatalog>;

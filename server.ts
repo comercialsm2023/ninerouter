@@ -1,17 +1,21 @@
-// The model provider kind on the server: the gateway's catalog from `GET /v1/models`, fetched when the Pi starts and
-// on its Refresh, and every model's definition for pi-ai (they all speak `openai-completions` at the gateway's
-// address). The key is read from its file on the server for each request, never stored here.
+// The model provider kind on the server: the gateway's catalog from `GET /v1/models`, fetched on its first live
+// generation and then when it is due (`fetchedAt + REFRESH_MS`, a failure retried after `RETRY_MS`), kept in the thing's
+// own value so a gateway that answers nothing at boot still lists what it listed last. Every model speaks
+// `openai-completions` at the gateway's address. The key is read from its file on the server for each request, never
+// stored here.
 import { readFile } from "node:fs/promises";
 import {
+	type Ctx,
 	constant,
 	defineFacet,
 	type EpochMs,
 	invalid,
 	type JsonValue,
 	method,
+	nul,
 	obj,
+	type PiRoamPrincipal,
 	reportError,
-	sleep,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -25,6 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
+	CheckSchedule,
 	type ModelDefinitionSource,
 	ModelDefinitions,
 	ModelRows,
@@ -39,26 +44,26 @@ import {
 	NINEROUTER_NAME,
 	NINEROUTER_PROVIDER,
 	NinerouterKind,
+	type RouterId,
+	RouterId as RouterIdSchema,
+	StoredCatalog,
 } from "./contract.ts";
 import { ninerouterPlugin } from "./plugin.ts";
 
-/** How often the catalog is fetched again. */
-const REFRESH_MS = 30 * 60_000;
+/** How long a fetched catalog is good for (pi-endpoints and pi.dev's catalogs use four hours). */
+const REFRESH_MS = 4 * 60 * 60_000;
 
-/** The gateway's models and when they were last fetched (`at`: `null`, never). */
-type Listing = { readonly models: readonly CatalogModel[]; readonly at: EpochMs | null };
+/** How long after a failed fetch the next one waits. */
+const RETRY_MS = 15 * 60_000;
 
-/** The gateway as this plugin serves it: its model list, when it was fetched, and how to fetch it now. */
-const Gateway = ninerouterPlugin.local("gateway", {
+/** How long a fetch may take before it counts as failed. */
+const TIMEOUT_MS = 15_000;
+
+/** A gateway's catalog as it is kept. */
+const CatalogValue = ninerouterPlugin.thingValue(NinerouterKind, "catalog", {
 	version: 1,
-	params: {},
-	members: {
-		rows: ModelRows,
-		refreshedAt: ModelsRefreshedAt,
-		catalog: ModelCatalog,
-		definition: method(obj({ model: ModelId }), unknown()),
-		refresh: method(obj({})),
-	},
+	schema: StoredCatalog,
+	empty: { fetchedAt: 0, models: [] },
 });
 
 /** A gateway's prompt cache settings. */
@@ -66,6 +71,19 @@ const PromptCacheValue = ninerouterPlugin.thingValue(NinerouterKind, "prompt-cac
 	version: 1,
 	schema: PromptCache,
 	empty: DEFAULT_PROMPT_CACHE,
+});
+
+/** One gateway's catalog and the request definitions made from it. */
+const Gateway = ninerouterPlugin.local("gateway", {
+	version: 1,
+	params: { router: RouterIdSchema },
+	members: {
+		rows: ModelRows,
+		refreshedAt: ModelsRefreshedAt,
+		catalog: ModelCatalog,
+		definition: method(obj({ model: ModelId }), unknown()),
+		refresh: method(obj({}), nul()),
+	},
 });
 
 /** One entry of `GET /v1/models` as this plugin's catalog model: the gateway's own limits, prices and capabilities. */
@@ -99,7 +117,10 @@ async function fetchCatalog(): Promise<CatalogModel[]> {
 	const address = `${GATEWAY_URL.replace(/\/+$/, "")}/models`;
 	let body: unknown;
 	try {
-		const response = await fetch(address, { headers: { authorization: `Bearer ${key}` } });
+		const response = await fetch(address, {
+			headers: { authorization: `Bearer ${key}` },
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+		});
 		if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
 		body = await response.json();
 	} catch (error) {
@@ -134,57 +155,78 @@ function summary({ id, name, reasoning, contextWindow, cost }: CatalogModel): Mo
 /** The definitions of this kind's models, for pi-ai to build each request's model from. */
 const DEFINITIONS: ModelDefinitionSource = {
 	kind: NinerouterKind.name,
-	definition: async (_thing, model, ctx) => {
-		const gateway = await ctx.get(Gateway, {});
+	definition: async (provider, model, ctx) => {
+		const gateway = await ctx.get(Gateway, { router: provider as string as RouterId });
 		return ((await gateway.definition({ model }, ctx)) ?? undefined) as JsonValue | undefined;
 	},
 	typed: async () => [],
 };
 
 export default defineFacet((host, self) => {
-	host.serve(Gateway, (_params, object) => {
-		const listing = object.writable<Listing>({ models: [], at: null });
-		const check = async () => {
-			const models = await fetchCatalog();
-			listing.set({ models, at: Date.now() as EpochMs });
+	host.serve(Gateway, ({ router }, object) => {
+		const saved = CatalogValue.at(object, router);
+		const schedule = new CheckSchedule();
+		let failed = false;
+		/** When the next fetch is due: at once with nothing kept, else `REFRESH_MS` after the last one. */
+		const dueAt = () => {
+			if (failed) return Date.now() + RETRY_MS;
+			const { fetchedAt } = saved.value.value;
+			return fetchedAt === 0 ? 0 : fetchedAt + REFRESH_MS;
 		};
-		// The catalog when the object goes live, then every 30 minutes; a failed fetch keeps the last list.
+		const plan = () => schedule.dueAt(dueAt());
+		const fetchAndSave = async (ctx: Ctx<PiRoamPrincipal>) => {
+			const models = await fetchCatalog();
+			await saved.update(() => ({ fetchedAt: Date.now(), models }), ctx);
+		};
 		object.onLive(async (ctx) => {
-			for (;;) {
-				try {
-					await check();
-				} catch (error) {
-					reportError("ninerouter: catalog fetch failed", error);
+			plan();
+			await schedule.run(async () => {
+				if (dueAt() <= Date.now()) {
+					try {
+						await fetchAndSave(ctx);
+						failed = false;
+					} catch (error) {
+						// The last good catalog stays: a gateway that answers nothing loses no model.
+						if (ctx.abortSignal?.aborted === true) return;
+						reportError("ninerouter: catalog refresh failed", error, ctx);
+						failed = true;
+					}
 				}
-				await sleep(REFRESH_MS, ctx);
-			}
+				plan();
+			}, ctx);
 		});
 		return {
 			rows: modelRows(
 				object,
-				object.derive([listing], ([{ models }]) => models.map(summary)),
+				object.derive([saved.value], ([catalog]) => catalog.models.map(summary)),
 			),
 			refreshedAt: object.derive(
-				[listing],
-				([{ models, at }]): ModelsRefreshedAt =>
-					at !== null ? { kind: "refreshed", at } : models.length === 0 ? { kind: "never" } : { kind: "none" },
+				[saved.value],
+				([{ fetchedAt, models }]): ModelsRefreshedAt =>
+					fetchedAt === 0
+						? models.length === 0
+							? { kind: "never" }
+							: { kind: "none" }
+						: { kind: "refreshed", at: fetchedAt as EpochMs },
 			),
 			catalog: constant<ModelCatalog>({ kind: "listed" }),
 			definition: async ({ model }) => {
-				const found = listing.value.models.find((one) => one.id === model);
+				const found = saved.value.value.models.find((one) => one.id === model);
 				return found === undefined ? null : (definitionOf(found) as JsonValue);
 			},
-			refresh: async () => {
-				await check();
+			refresh: async (_args, ctx) => {
+				await fetchAndSave(ctx);
+				failed = false;
+				plan();
 				return null;
 			},
 		};
 	});
 
 	thingServer(host, NinerouterKind, {
-		values: [PromptCacheValue],
+		values: [PromptCacheValue, CatalogValue],
 		implement: ({ thing, self: object }) => {
-			const gateway = object.get(Gateway, {});
+			const gateway = object.get(Gateway, { router: thing });
 			const promptCache = PromptCacheValue.at(object, thing);
 			return {
 				info: constant<ModelProviderInfo>({
