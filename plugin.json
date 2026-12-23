@@ -3,5 +3,5 @@
 	"name": "ninerouter",
 	"version": "0.1.0",
 	"title": "Ninerouter",
-	"description": "9router as a model provider kind: live catalog from /v1/models, key in the vault."
+	"description": "9router as a model provider kind: its live catalog from /v1/models, kept and refreshed, its key read from a file on the server."
 }
