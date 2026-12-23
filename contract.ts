@@ -1,7 +1,7 @@
 // The model provider kind (`ninerouter.router`): a 9router gateway at an address, its models the gateway's live
 // catalog (`GET /v1/models`), its key the one in a file on the server (mode 600). Data only: every facet imports it.
 import { editor, obj, str } from "@earendil-works/pi-roam/v1";
-import { type ProviderTypeId, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { ninerouterPlugin } from "./plugin.ts";
 
 /** The pi-ai provider id of this kind's models: no pi-ai provider has this one. */

@@ -1,32 +1,54 @@
 // The model provider kind on the server: the gateway's address and key file per thing, and its models from the
 // gateway's live catalog (`GET /v1/models`), refreshed by `refreshModels` and once when the provider is made.
 import { readFile } from "node:fs/promises";
-import { constant, defineFacet, invalid, json, method, obj, opt, str, ThingId, type Tx } from "@earendil-works/pi-roam/v1";
-import { DEFAULT_PROMPT_CACHE, PromptCache } from "@earendil-works/pi-roam/v1/providers";
+import {
+	constant,
+	defineFacet,
+	type EpochMs,
+	invalid,
+	method,
+	obj,
+	str,
+	ThingId,
+	type Tx,
+} from "@earendil-works/pi-roam/v1";
+import {
+	DEFAULT_PROMPT_CACHE,
+	type ModelId,
+	type ModelInfo,
+	type ModelProviderInfo,
+	type ModelsRefreshedAt,
+	PromptCache,
+} from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
+import {
+	type ModelDefinitionSource,
+	ModelDefinitions,
+	modelRows,
+	setPromptCache,
+} from "@earendil-works/pi-roam/v1/server/providers";
 import { type CatalogModel, NINEROUTER_API, NINEROUTER_NAME, NINEROUTER_PROVIDER, NinerouterKind } from "./contract.ts";
 import { ninerouterPlugin } from "./plugin.ts";
 
-/** Each gateway's address and key file. */
+/** Each gateway: its address, its key file, and its catalog as the gateway last answered (JSON). */
 const Gateways = ninerouterPlugin.table("gateways", {
 	version: 1,
-	columns: { thing: ThingId, baseUrl: str(), keyFile: str() },
+	columns: { thing: ThingId, baseUrl: str(), keyFile: str(), catalog: str() },
 	key: ["thing"],
 });
 
-/** The store of the gateways (server code of this plugin). */
+/** The gateways as the server reads them: one row per gateway, and its catalog's JSON. */
 const GatewayStore = ninerouterPlugin.local("gateways-store", {
 	version: 1,
 	params: {},
 	members: {
-		put: method(obj({ thing: ThingId, baseUrl: str(), keyFile: str() })),
-		get: method(obj({ thing: ThingId }), obj({ baseUrl: str(), keyFile: str() })),
+		put: method(obj({ thing: ThingId, baseUrl: str(), keyFile: str(), catalog: str() })),
+		get: method(obj({ thing: ThingId }), obj({ baseUrl: str(), keyFile: str(), catalog: str() })),
 		remove: method(obj({ thing: ThingId })),
 	},
 });
 
-/** A gateway's catalog as JSON (its models, in the gateway's own order). */
+/** A gateway's catalog, as it last answered (the thing's live copy, which its model list follows). */
 const Catalog = ninerouterPlugin.thingValue(NinerouterKind, "catalog", { version: 1, schema: str(), empty: "" });
 
 /** A gateway's prompt cache settings. */
@@ -94,21 +116,48 @@ function definitionOf(baseUrl: string, model: CatalogModel) {
 	};
 }
 
-export default defineFacet((host) => {
+/** The catalog's JSON as this plugin reads it: the gateway's models, in its own order. */
+function parse(text: string): CatalogModel[] {
+	if (text === "") return [];
+	try {
+		const list = JSON.parse(text) as CatalogModel[];
+		return Array.isArray(list) ? list : [];
+	} catch {
+		return [];
+	}
+}
+
+/** A model as a picker lists it. */
+function summary({ id, name, reasoning, contextWindow, cost }: CatalogModel): ModelInfo {
+	return { model: id as ModelId, name, reasoning, contextWindow, cost };
+}
+
+/** The definitions of this kind's models, for pi-ai to build each request's model from. */
+const DEFINITIONS: ModelDefinitionSource = {
+	kind: NinerouterKind.name,
+	definition: async (thing, model, ctx) => {
+		const row = await (await ctx.get(GatewayStore, {})).get({ thing }, ctx);
+		const found = parse(row.catalog).find((one) => one.id === model);
+		return found === undefined ? undefined : definitionOf(row.baseUrl, found);
+	},
+	typed: async () => [],
+};
+
+export default defineFacet((host, self) => {
 	host.serve(GatewayStore, (_params, object) => {
 		const gateways = object.table(Gateways);
 		const read = (thing: ThingId, tx: Tx) => tx.get(gateways, { thing });
 		return {
-			put: ({ thing, baseUrl, keyFile }, ctx) =>
+			put: ({ thing, baseUrl, keyFile, catalog }, ctx) =>
 				object.tx(async (tx) => {
-					tx.put(gateways, { thing, baseUrl, keyFile });
+					tx.put(gateways, { thing, baseUrl, keyFile, catalog });
 					return null;
 				}, ctx),
 			get: async ({ thing }, ctx) =>
 				object.tx(async (tx) => {
 					const row = await read(thing, tx);
 					if (row === undefined) throw invalid("args", `ninerouter: no gateway stored for ${thing}`);
-					return { baseUrl: row.baseUrl, keyFile: row.keyFile };
+					return { baseUrl: row.baseUrl, keyFile: row.keyFile, catalog: row.catalog };
 				}, ctx),
 			remove: ({ thing }, ctx) =>
 				object.tx(async (tx) => {
@@ -124,83 +173,55 @@ export default defineFacet((host) => {
 			const store = object.get(GatewayStore, {});
 			const catalog = Catalog.at(object, thing);
 			const promptCache = PromptCacheValue.at(object, thing);
-			const models = (): CatalogModel[] => {
-				const text = catalog.value;
-				if (text === "") return [];
-				try {
-					return JSON.parse(text) as CatalogModel[];
-				} catch {
-					return [];
-				}
-			};
-			const gateway = () => store.get({ thing });
 			return {
-				info: constant({
+				info: constant<ModelProviderInfo>({
 					providerType: NINEROUTER_PROVIDER,
 					providerName: NINEROUTER_NAME,
-					method: "api_key" as const,
-					status: "signedIn" as const,
-					catalog: constant({ kind: "listed" as const }),
+					method: "api_key",
+					status: "signedIn",
+					catalog: { kind: "listed" },
 				}),
-				// Read whole: the gateway's catalog, as it last answered.
-				models: () =>
-					models().map(({ id, name, reasoning, contextWindow, cost }) => ({
-						model: id,
-						name,
-						reasoning,
-						contextWindow,
-						cost,
-					})),
+				// Read whole: a picker shows every model its gateway offers.
+				models: object.list(
+					"models",
+					modelRows(
+						object,
+						object.derive([catalog.value], ([text]) => parse(text).map(summary)),
+					),
+				).value,
 				// One request's auth: the gateway's key, read from its file on the server each time.
-				authorize: async () => {
-					const { keyFile } = await gateway();
+				authorize: async (_args, ctx) => {
+					const { keyFile } = await store.get({ thing }, ctx);
 					return { auth: { apiKey: (await readFile(keyFile.trim(), "utf8")).trim() } };
 				},
 				signInAgain: async () => {
 					throw invalid("args", "ninerouter: a gateway's key is its file's: edit it on the server");
 				},
-				modelsRefreshedAt: () => (models().length === 0 ? constant({ kind: "never" as const }) : constant({ kind: "refreshed" as const, at: Date.now() })),
+				modelsRefreshedAt: object.derive(
+					[catalog.value],
+					([text]): ModelsRefreshedAt =>
+						text === "" ? { kind: "never" } : { kind: "refreshed", at: Date.now() as EpochMs },
+				),
 				refreshModels: async (_params, ctx) => {
-					const { baseUrl, keyFile } = await gateway();
+					const { baseUrl, keyFile } = await store.get({ thing }, ctx);
 					const list = await fetchCatalog(baseUrl, keyFile);
 					await catalog.update(() => JSON.stringify(list), ctx);
+					await store.put({ thing, baseUrl, keyFile, catalog: JSON.stringify(list) }, ctx);
 					return null;
 				},
-				promptCache: () => promptCache.value,
-				setPromptCache: (change, ctx) =>
-					promptCache.update(
-						(current) => ({ retention: change.retention ?? current.retention, warm: change.warm ?? current.warm }),
-						ctx,
-					),
-				// One request's auth is a value; the models' definitions follow the catalog the gateway answered.
-				__gateway: gateway,
+				promptCache: promptCache.value,
+				setPromptCache: (change, ctx) => setPromptCache(promptCache, change, ctx),
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
-			const baseUrl = input.baseUrl;
-			const keyFile = input.keyFile;
-			if (typeof baseUrl !== "string" || typeof keyFile !== "string") {
-				throw invalid("args", "ninerouter: a gateway is made with its address and its key file");
-			}
+			const { baseUrl, keyFile } = input;
 			const list = await fetchCatalog(baseUrl, keyFile);
-			await (await ctx.get(GatewayStore, {})).put({ thing, baseUrl, keyFile }, ctx);
-			await Catalog.at(ctx.get(NinerouterKind, {}), thing).update(() => JSON.stringify(list), ctx);
+			await (await ctx.get(GatewayStore, {})).put({ thing, baseUrl, keyFile, catalog: JSON.stringify(list) }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(GatewayStore, {})).remove({ thing }, ctx);
 		},
 	});
 
-	self.contribute(ModelDefinitions, [
-		{
-			kind: NinerouterKind.name,
-			definition: async (thing, model, ctx) => {
-				const { baseUrl } = await (await ctx.get(GatewayStore, {})).get({ thing });
-				const text = Catalog.at(ctx.get(NinerouterKind, {}), thing).value;
-				const found = (text === "" ? [] : (JSON.parse(text) as CatalogModel[])).find((one) => one.id === model);
-				return found === undefined ? undefined : definitionOf(baseUrl, found);
-			},
-			typed: async () => [],
-		},
-	]);
+	self.contribute(ModelDefinitions, [DEFINITIONS]);
 });
