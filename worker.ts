@@ -2,9 +2,9 @@
 // speaks that API at its address. The key and address of one request come from the server (`authorize`), never here.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { createProvider, openAICompletionsApi } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { createProvider, openAICompletionsApi } from "@earendil-works/pi-roam/v1/worker";
 import { NINEROUTER_NAME, NINEROUTER_PROVIDER, NinerouterKind } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
