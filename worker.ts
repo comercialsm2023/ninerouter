@@ -1,11 +1,10 @@
 // The model provider kind on a session's worker: pi-ai's own `openai-completions` provider, since a 9router gateway
 // speaks that API at its address. The key and address of one request come from the server (`authorize`), never here.
 
-import { createProvider } from "@earendil-works/pi-ai";
-import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { createProvider, openAICompletionsApi } from "@earendil-works/pi-roam/v1/worker";
 import { NINEROUTER_NAME, NINEROUTER_PROVIDER, NinerouterKind } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
