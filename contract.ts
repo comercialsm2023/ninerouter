@@ -34,6 +34,12 @@ export const NINEROUTER_API = "openai-completions";
 export const GATEWAY_URL = "https://debiandick.tail19f889.ts.net/v1";
 export const GATEWAY_KEY_FILE = "/home/trixiedick/.config/9router/api-key";
 
+/** A form upload: text fields and files (their bytes in base64), for the gateway's `multipart/form-data` routes. */
+export const Multipart = obj({
+	fields: opt(arr(obj({ name: str(), value: str() }))),
+	files: arr(obj({ field: str(), name: str(), base64: str(), type: opt(str()) })),
+});
+
 /** A 9router gateway: seeded once, at Global. */
 export const NinerouterKind = ninerouterPlugin.thing("router", {
 	implements: ModelProvider,
@@ -50,6 +56,7 @@ export const NinerouterKind = ninerouterPlugin.thing("router", {
 				method: oneOf("GET", "POST", "PUT", "PATCH", "DELETE"),
 				path: str({ min: 1, max: 2000 }),
 				body: opt(unknown()),
+				multipart: opt(Multipart),
 			}),
 			unknown(),
 		),

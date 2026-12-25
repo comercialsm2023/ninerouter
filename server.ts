@@ -202,18 +202,22 @@ export default defineFacet((host, self) => {
 					auth: { apiKey: (await readFile(GATEWAY_KEY_FILE, "utf8")).trim() },
 				}),
 				// The whole gateway: its own API, with its key, on its address only.
-				call: async ({ method, path, body }, _ctx) => {
+				call: async ({ method, path, body, multipart }, _ctx) => {
 					const origin = GATEWAY_URL.replace(/\/v1\/*$/, "");
 					if (path.startsWith("/api/") === false && path.startsWith("/v1/") === false)
 						throw invalid("args", "ninerouter: a path under /api/ or /v1/ of the gateway");
 					const key = (await readFile(GATEWAY_KEY_FILE, "utf8")).trim();
+					const form = multipart === undefined ? undefined : new FormData();
+					for (const { name, value } of multipart?.fields ?? []) form?.append(name, value);
+					for (const { field, name, base64, type } of multipart?.files ?? [])
+						form?.append(field, new Blob([Buffer.from(base64, "base64")], { type: type ?? "" }), name);
 					const response = await fetch(`${origin}${path}`, {
 						method,
 						headers: {
 							authorization: `Bearer ${key}`,
-							...(body === undefined ? {} : { "content-type": "application/json" }),
+							...(body === undefined || form !== undefined ? {} : { "content-type": "application/json" }),
 						},
-						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+						body: form ?? (body === undefined ? null : JSON.stringify(body)),
 						signal: AbortSignal.timeout(120_000),
 					});
 					const type = response.headers.get("content-type") ?? "text/plain";
