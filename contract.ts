@@ -3,6 +3,7 @@
 // It is seeded: one gateway, made by this plugin's own server code, never by a person's form; its fields are its
 // page's. Data only: every facet imports it.
 import {
+	admin,
 	arr,
 	bool,
 	type IdOf,
@@ -11,6 +12,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	participant,
 	type Static,
 	str,
 	unknown,
@@ -55,6 +57,8 @@ export const NinerouterKind = ninerouterPlugin.thing("router", {
 	ticks: {
 		control: {
 			label: messages.message("tickControl"),
+			// Agents write on the gateway (the owner's choice); among people only an Admin.
+			atLeast: { people: admin, agents: participant },
 			gives: ["call"],
 		},
 	},
