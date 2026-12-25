@@ -38,6 +38,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/auth/logout",
 		does: "handles POST /api/auth/logout: clear the session cookie.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -60,6 +61,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/auth/saml/acs",
 		does: "serves POST /api/auth/saml/acs: verify the assertion and open a dashboard session.",
+		fields: ["form: SAMLResponse (sent by the identity provider)"],
 	},
 	{
 		method: "GET",
@@ -85,6 +87,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/autoclaw/checkins/{connectionId}",
 		does: "claims today's check-in for one connection right away (magpie's \"Check in now\" button), records the outcome and returns it.",
+		fields: [],
 	},
 	{
 		method: "DELETE",
@@ -101,6 +104,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/blocked-ips",
 		does: "handles POST /api/blocked-ips.",
+		fields: ["ip", "country", "reason"],
 	},
 	{
 		method: "DELETE",
@@ -209,11 +213,13 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/combos/auto-family",
 		does: "handles POST /api/combos/auto-family.",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/combos/auto-free",
 		does: "handles POST /api/combos/auto-free.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -232,6 +238,7 @@ export const ROUTES: readonly Route[] = [
 		path: "/api/combos/reconcile",
 		does: "handles POST /api/combos/reconcile.",
 		query: ["id"],
+		fields: [],
 	},
 	{
 		method: "DELETE",
@@ -248,11 +255,13 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/combos/{id}/smart/load",
 		does: "handles POST /api/combos/{id}/smart/load.",
+		fields: ["matchRules"],
 	},
 	{
 		method: "POST",
 		path: "/api/combos/{id}/smart/preview",
 		does: "handles POST /api/combos/{id}/smart/preview.",
+		fields: ["matchRules"],
 	},
 	{
 		method: "GET",
@@ -292,11 +301,27 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/connections/{id}",
 		does: "handles PUT /api/connections/{id}.",
+		fields: [
+			"name",
+			"priority",
+			"data",
+			"providerSpecificData",
+			"assignedModel",
+			"proxyPoolId",
+			"allowPrivateNetworking",
+			"ignoreRateLimit",
+			"mediaEnabled",
+			"isMediaActive",
+			"disabledKinds",
+			"apiKey",
+			"isActive",
+		],
 	},
 	{
 		method: "POST",
 		path: "/api/connections/{id}/test",
 		does: "handles POST /api/providers/{id}/test and POST /api/connections/{id}/test.",
+		fields: ["error"],
 	},
 	{
 		method: "GET",
@@ -313,6 +338,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/guardrails/policies",
 		does: "handles POST /api/guardrails/policies.",
+		fields: ["name", "scope", "scopeId", "enabled", "config", "customPatterns"],
 	},
 	{
 		method: "DELETE",
@@ -323,6 +349,7 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/guardrails/policies/{id}",
 		does: "handles PUT /api/guardrails/policies/{id}.",
+		fields: ["name", "scope", "scopeId", "enabled", "config", "customPatterns"],
 	},
 	{
 		method: "GET",
@@ -338,6 +365,20 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/jailbreak",
 		does: "PutJailbreak",
+		fields: [
+			"id",
+			"name",
+			"prompt",
+			"geminiSafety",
+			"source",
+			"kind",
+			"keywords",
+			"excludes",
+			"position",
+			"mode",
+			"enabled",
+			"order",
+		],
 	},
 	{
 		method: "GET",
@@ -414,6 +455,20 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/jailbreak/presets",
 		does: "PutJailbreakPreset",
+		fields: [
+			"id",
+			"name",
+			"prompt",
+			"geminiSafety",
+			"source",
+			"kind",
+			"keywords",
+			"excludes",
+			"position",
+			"mode",
+			"enabled",
+			"order",
+		],
 	},
 	{
 		method: "PUT",
@@ -425,6 +480,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/jailbreak/presets/upload",
 		does: "creates one preset from an uploaded .md or .txt file.",
+		fields: ["multipart file: file"],
 	},
 	{
 		method: "DELETE",
@@ -453,6 +509,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/jailbreak/sync/run",
 		does: "runs one pass immediately and reports what it did.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -531,11 +588,13 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/keys/{id}/models",
 		does: "handles PUT /api/keys/{id}/models.",
+		fields: ["models"],
 	},
 	{
 		method: "POST",
 		path: "/api/keys/{id}/rotate",
 		does: "handles POST /api/keys/{id}/rotate.",
+		fields: [],
 	},
 	{
 		method: "PUT",
@@ -558,6 +617,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/minimax/checkins/{connectionId}",
 		does: "claims today's check-in for one connection right away (magpie's \"Check in now\" button), records the outcome and returns it.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -568,11 +628,13 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/model-breakers/reset",
 		does: "handles POST /api/model-breakers/reset.",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/model-breakers/{provider}/{model}/reset",
 		does: "handles POST /api/model-breakers/{provider}/{model}/reset.",
+		fields: [],
 	},
 	{
 		method: "POST",
@@ -595,6 +657,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/models/custom",
 		does: "handles POST /api/models/custom.",
+		fields: ["models", "key", "providerAlias", "id", "type", "upstreamModelId", "value"],
 	},
 	{
 		method: "DELETE",
@@ -615,6 +678,7 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/models/disabled/{provider}",
 		does: "handles PUT /api/models/disabled/{provider}.",
+		fields: ["models (the whole list, it replaces)"],
 	},
 	{
 		method: "GET",
@@ -625,6 +689,7 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/models/health",
 		does: "handles PUT /api/models/health.",
+		fields: ["modelHealth"],
 	},
 	{
 		method: "GET",
@@ -645,6 +710,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/oauth/agy-acp/exchange",
 		does: "exchanges a Google authorization code for tokens and stores an agy-acp connection carrying its own accessToken/refreshToken.",
+		fields: ["code", "redirectUri"],
 	},
 	{
 		method: "GET",
@@ -655,6 +721,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/oauth/antigravity/exchange",
 		does: "exchanges a Google authorization code for tokens and stores the Antigravity connection in the database.",
+		fields: ["code", "redirectUri"],
 	},
 	{
 		method: "GET",
@@ -701,7 +768,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/oauth/autoclaw/exchange",
 		does: "exchanges the callback code and stores one OAuth-backed connection.",
-		fields: ["code", "state", "redirectUri", "deviceId", "name"],
+		fields: ["code", "state", "redirectUri", "deviceId", "name", "data", "access_token", "refresh_token", "user_id"],
 	},
 	{
 		method: "GET",
@@ -820,6 +887,9 @@ export const ROUTES: readonly Route[] = [
 			"name",
 			"message",
 			"error",
+			"user",
+			"access_token",
+			"apiKey",
 		],
 	},
 	{
@@ -885,6 +955,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/oauth/kiro/import-cli-proxy",
 		does: "imports Kiro CLIProxyAPI external_idp auth JSON.",
+		fields: ["cliProxyAuth (the CLI's auth JSON)"],
 	},
 	{
 		method: "GET",
@@ -1053,7 +1124,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/playground/chat",
 		does: "The operator's playground: one chat turn from the dashboard against a model the gateway routes, without an engine API key.",
-		fields: ["model", "messages", "stream", "temperature", "maxTokens", "keyId"],
+		fields: ["model", "messages", "stream", "temperature", "maxTokens", "keyId", "max_tokens"],
 	},
 	{
 		method: "GET",
@@ -1099,6 +1170,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/provider-nodes/{id}/quota/reset",
 		does: "handles POST /api/provider-nodes/{id}/quota/reset.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -1109,7 +1181,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/providers/validate",
 		does: "handles POST /api/providers/validate.",
-		fields: ["provider", "apiKey", "providerSpecificData", "validateOnly", "modelId"],
+		fields: ["provider", "apiKey", "providerSpecificData", "validateOnly", "modelId", "error"],
 	},
 	{
 		method: "DELETE",
@@ -1120,6 +1192,21 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/providers/{id}",
 		does: "handles PUT /api/connections/{id}.",
+		fields: [
+			"name",
+			"priority",
+			"data",
+			"providerSpecificData",
+			"assignedModel",
+			"proxyPoolId",
+			"allowPrivateNetworking",
+			"ignoreRateLimit",
+			"mediaEnabled",
+			"isMediaActive",
+			"disabledKinds",
+			"apiKey",
+			"isActive",
+		],
 	},
 	{
 		method: "GET",
@@ -1162,6 +1249,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/providers/{id}/test",
 		does: "handles POST /api/providers/{id}/test and POST /api/connections/{id}/test.",
+		fields: ["error"],
 	},
 	{
 		method: "GET",
@@ -1190,6 +1278,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/proxy-pools/{id}/test",
 		does: "handles POST /api/proxy-pools/{id}/test.",
+		fields: ["error"],
 	},
 	{
 		method: "GET",
@@ -1205,6 +1294,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/resilience/reset",
 		does: "handles POST /api/resilience/reset.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -1215,6 +1305,7 @@ export const ROUTES: readonly Route[] = [
 		method: "PUT",
 		path: "/api/settings",
 		does: "handles PUT/PATCH /api/settings.",
+		fields: ["sessionTimeout", "newPassword", "currentPassword", "providerThinking"],
 	},
 	{
 		method: "POST",
@@ -1231,16 +1322,19 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/settings/database",
 		does: "handles POST /api/settings/database (backup restore).",
+		fields: ["password"],
 	},
 	{
 		method: "POST",
 		path: "/api/settings/database/prune",
 		does: "handles POST /api/settings/database/prune.",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/settings/database/prune-usage",
 		does: "handles POST /api/settings/database/prune-usage.",
+		fields: ["days", "before"],
 	},
 	{
 		method: "GET",
@@ -1251,11 +1345,13 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/settings/database/vacuum",
 		does: "handles POST /api/settings/database/vacuum.",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/settings/logo",
 		does: "handles POST /api/settings/logo.",
+		fields: ["multipart file: file"],
 	},
 	{
 		method: "POST",
@@ -1277,6 +1373,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/setup",
 		does: 'handles POST /api/setup with {"password": "..."}: it stores the bcrypt hash and signs the session in, so the operator lands in the dashboard they just unlocked.',
+		fields: ["skipPassword", "advancedMode", "password"],
 	},
 	{
 		method: "GET",
@@ -1337,17 +1434,28 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/tunnel/disable",
 		does: "handles POST /api/tunnel/disable.",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/tunnel/enable",
 		does: "handles POST /api/tunnel/enable.",
-		fields: ["shortId", "token", "customDomain", "protocol", "cfApiToken", "cfAccountId", "cfZone"],
+		fields: [
+			"tunnelWorkerUrl",
+			"shortId",
+			"token",
+			"customDomain",
+			"protocol",
+			"cfApiToken",
+			"cfAccountId",
+			"cfZone",
+		],
 	},
 	{
 		method: "POST",
 		path: "/api/tunnel/repair-origin",
 		does: "tailscaleLoginWithKey authenticates this node with an auth key.",
+		fields: ["tunnelCfApiToken", "tunnelCustomDomain", "tunnelCfAccountId", "tunnelCfZone"],
 	},
 	{
 		method: "GET",
@@ -1363,12 +1471,13 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/tunnel/tailscale-disable",
 		does: "TailscaleDisable",
+		fields: [],
 	},
 	{
 		method: "POST",
 		path: "/api/tunnel/tailscale-enable",
 		does: "TailscaleEnable",
-		fields: ["authKey"],
+		fields: ["tailscaleAuthKey", "authKey"],
 	},
 	{
 		method: "GET",
@@ -1471,6 +1580,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/version/shutdown",
 		does: "handles POST /api/version/shutdown: acknowledges the request and then asks this process to stop, so the operator can release file locks or restart the gateway from the dashboard.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -1481,6 +1591,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/api/version/update",
 		does: "performs immediate self-updating if an update is available and restarts gracefully.",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -1503,6 +1614,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/v1/batches/{batch_id}/cancel",
 		does: "handles POST /v1/batches/{batch_id}/cancel and POST /batches/{batch_id}/cancel",
+		fields: [],
 	},
 	{
 		method: "GET",
@@ -1514,6 +1626,7 @@ export const ROUTES: readonly Route[] = [
 		method: "POST",
 		path: "/v1/files",
 		does: 'handles POST /v1/files and POST /files Accepts multipart/form-data with "file" field and optional "purpose" field.',
+		fields: ["multipart file: file", "purpose"],
 	},
 	{
 		method: "DELETE",

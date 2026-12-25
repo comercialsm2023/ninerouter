@@ -27,13 +27,41 @@ for text in sources.values():
             j -= 1
         funcs.setdefault(f.group(1), (" ".join(doc), body))
 
-def fields(body):
+def fields(body, depth=2):
+    """json tags, keys read from a decoded map, named request types, and the same in the helpers it calls."""
     found = re.findall(r'json:"([A-Za-z_][\w]*)', body)
-    for name in re.findall(r"\b(?:var \w+ |&)(?:\*?\w+\.)?(\w+)\b", body):
-        if name in structs and re.search(r"Request|Body|Input|Payload|Req\b", name, re.I):
+    found += re.findall(r'\b(?:raw\w*|updates|body\w*|req|payload|input|data|patch|m)\["(\w+)"\]', body)
+    for name in re.findall(r"\b(?:var \w+ |&|\*)(?:\[\])?(?:\w+\.)?(\w+)\b", body):
+        if name in structs and re.search(r"Request|Body|Input|Payload|Req\b|Update|Params", name, re.I):
             found += re.findall(r'json:"([A-Za-z_][\w]*)', structs[name])
+    if depth and not found:
+        for name in re.findall(r"\b(\w+)\([^()\n]*\b(?:r|body|w, r)\b", body.split("\n", 1)[1]):
+            if name in funcs:
+                found += fields(funcs[name][1], depth - 1)
     return found
 
+
+def reads_body(body, depth=2):
+    if re.search(r"r\.Body|decodeJSON|DecodeJSON|ReadJSON|readJSON|ParseMultipart|FormValue", body):
+        return True
+    return depth > 0 and any(
+        name in funcs and reads_body(funcs[name][1], depth - 1)
+        for name in re.findall(r"\b(\w+)\([^()\n]*\br\b", body.split("\n", 1)[-1])
+    )
+
+
+# Read by hand: bodies no pattern finds (a whole struct, a bare map, a form).
+JAILBREAK = ["id", "name", "prompt", "geminiSafety", "source", "kind", "keywords", "excludes", "position", "mode", "enabled", "order"]
+BY_HAND = {
+    "PUT /api/jailbreak": JAILBREAK,
+    "PUT /api/jailbreak/presets": JAILBREAK,
+    "PUT /api/models/disabled/{provider}": ["models (the whole list, it replaces)"],
+    "POST /api/oauth/kiro/import-cli-proxy": ["cliProxyAuth (the CLI's auth JSON)"],
+    "POST /api/auth/saml/acs": ["form: SAMLResponse (sent by the identity provider)"],
+    "POST /api/jailbreak/presets/upload": ["multipart file: file"],
+    "POST /api/settings/logo": ["multipart file: file"],
+    "POST /v1/files": ["multipart file: file", "purpose"],
+}
 routes = {}
 for path, text in sources.items():
     if path.name not in ("routes.go", "router.go"):
@@ -62,7 +90,11 @@ for path, text in sources.items():
         if method in ("POST", "PUT", "PATCH"):
             got = list(dict.fromkeys(fields(body)))
             if got:
-                entry["fields"] = got[:30]
+                entry["fields"] = got[:40]
+            elif body and not reads_body(body):
+                entry["fields"] = []  # takes no body
+        if f"{method} {route}" in BY_HAND:
+            entry["fields"] = BY_HAND[f"{method} {route}"]
         routes[(route, method)] = entry
 
 out = [routes[k] for k in sorted(routes)]
@@ -72,4 +104,4 @@ out = [routes[k] for k in sorted(routes)]
     f'export const GATEWAY_VERSION = "{version}";\n'
     f"export const ROUTES: readonly Route[] = {json.dumps(out, indent=1)};\n"
 )
-print(version, len(out), "routes;", sum("fields" in r for r in out), "with body fields")
+print(version, len(out), "routes;", sum("fields" in r for r in out), "with body fields known;", [f"{r['method']} {r['path']}" for r in out if r["method"] in ("POST","PUT","PATCH") and "fields" not in r])
