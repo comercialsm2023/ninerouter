@@ -1,20 +1,14 @@
-// The plugin's texts people read: its ticks' labels, its kind's and view's titles, its button.
+// The plugin's texts people read: its tick's label and its kind's title.
 
 import { ninerouterPlugin } from "./plugin.ts";
 
 export const messages = ninerouterPlugin.messages({
 	en: {
-		kindTitle: "Counter",
-		view: "Count",
-		tickRead: "Read",
-		tickWrite: "Count",
-		increment: "+1",
+		kindTitle: "9router gateway",
+		tickControl: "Call the gateway",
 	},
-	de: {
-		kindTitle: "Zähler",
-		view: "Stand",
-		tickRead: "Lesen",
-		tickWrite: "Zählen",
-		increment: "+1",
+	pt: {
+		kindTitle: "Gateway 9router",
+		tickControl: "Chamar o gateway",
 	},
 });

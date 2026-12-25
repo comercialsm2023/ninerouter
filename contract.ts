@@ -1,20 +1,34 @@
 // The model provider kind (`ninerouter.router`): a 9router gateway at an address, its models the gateway's live
-// catalog (`GET /v1/models`), its key the one in a file on the server (mode 600). It is seeded: one gateway, made by
-// this plugin's own server code, never by a person's form. Data only: every facet imports it.
-import { arr, bool, type IdOf, num, obj, type Static, str } from "@earendil-works/pi-roam/v1";
+// catalog (`GET /v1/models`), its key the one in a file on the server (mode 600) or one a person typed into the vault.
+// It is seeded: one gateway, made by this plugin's own server code, never by a person's form; its fields are its
+// page's. Data only: every facet imports it.
+import {
+	arr,
+	bool,
+	type IdOf,
+	method,
+	num,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
+import { messages } from "./messages.ts";
 import { ninerouterPlugin } from "./plugin.ts";
 
-/** The pi-ai provider id of this kind's models: no pi-ai provider has this one. */
-export const NINEROUTER_PROVIDER = "ninerouter" as ProviderTypeId;
+/** The pi-ai provider id of this kind's models: no pi-ai provider has this one (9router's own table key). */
+export const NINEROUTER_PROVIDER = "9router" as ProviderTypeId;
 
 /** The kind's provider name, as everyone let in sees it: a label, never the address. */
 export const NINEROUTER_NAME = "9router";
 
-/** The API every model of a 9router gateway speaks. */
+/** The API every model of a 9router gateway speaks, as 9router's own `connect` writes it for pi. */
 export const NINEROUTER_API = "openai-completions";
 
-/** The gateway this Pi uses: its address (`…/v1`) and the file holding its API key on the server. */
+/** Where the gateway this Pi starts from lives, and the file its key may be in until one is typed into the vault. */
 export const GATEWAY_URL = "https://debiandick.tail19f889.ts.net/v1";
 export const GATEWAY_KEY_FILE = "/home/trixiedick/.config/9router/api-key";
 
@@ -23,7 +37,27 @@ export const NinerouterKind = ninerouterPlugin.thing("router", {
 	implements: ModelProvider,
 	version: 1,
 	seed: { name: "9router", input: {} },
-	ticks: {},
+	methods: {
+		/**
+		 * Calls the gateway's own API (`path` under `/api/` or `/v1/` of its address, any method, `body` as JSON): the
+		 * whole gateway, not only its models. Answers `{ status, body }`, or `{ status, mimeType, base64 }` when the
+		 * answer is not text.
+		 */
+		call: method(
+			obj({
+				method: oneOf("GET", "POST", "PUT", "PATCH", "DELETE"),
+				path: str({ min: 1, max: 2000 }),
+				body: opt(unknown()),
+			}),
+			unknown(),
+		),
+	},
+	ticks: {
+		control: {
+			label: messages.message("tickControl"),
+			gives: ["call"],
+		},
+	},
 });
 
 /** The gateway itself: seeded once, so its id is the one thing of the kind. */
@@ -37,10 +71,18 @@ export const RouterId = str<RouterId>();
 export const StoredModel = obj({
 	id: str(),
 	name: str(),
+	/** The connection or combo it comes through (`owned_by`); `combo` is one of the gateway's own routes. */
+	ownedBy: str(),
 	contextWindow: num(),
 	maxTokens: num(),
 	reasoning: bool(),
+	/** pi-ai's input modalities the gateway says it takes: `text`, `image`, `pdf`. */
 	input: arr(str()),
+	/** The thinking levels the gateway says it serves (`low`, `medium`, `high`, …), as it names them. */
+	levels: arr(str()),
+	/** false: the gateway cannot turn thinking off for it. */
+	canDisable: bool(),
+	tools: bool(),
 	cost: obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() }),
 });
 export type CatalogModel = Static<typeof StoredModel>;

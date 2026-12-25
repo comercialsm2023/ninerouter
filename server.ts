@@ -60,7 +60,7 @@ const RETRY_MS = 15 * 60_000;
 const TIMEOUT_MS = 15_000;
 
 /** A gateway's catalog as it is kept. */
-const CatalogValue = ninerouterPlugin.thingValue(NinerouterKind, "catalog", {
+const CatalogValue = ninerouterPlugin.thingValue(NinerouterKind, "models", {
 	version: 1,
 	schema: StoredCatalog,
 	empty: { fetchedAt: 0, models: [] },
@@ -95,13 +95,24 @@ function catalogModel(entry: unknown): CatalogModel | undefined {
 	const capabilities = (model.capabilities ?? {}) as Record<string, unknown>;
 	const pricing = (model.pricing ?? {}) as Record<string, unknown>;
 	const number = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
+	const levels = Array.isArray(model.thinking_levels)
+		? model.thinking_levels.filter((level): level is string => typeof level === "string")
+		: [];
 	return {
 		id,
 		name: id,
+		ownedBy: typeof model.owned_by === "string" ? model.owned_by : "",
 		contextWindow: number(model.context_length) ?? number(capabilities.contextWindow) ?? 0,
 		maxTokens: number(model.max_completion_tokens) ?? number(capabilities.maxOutput) ?? 0,
 		reasoning: capabilities.reasoning === true,
-		input: capabilities.vision === true ? ["text", "image"] : ["text"],
+		input: [
+			"text",
+			...(capabilities.vision === true ? ["image"] : []),
+			...(capabilities.pdf === true ? ["pdf"] : []),
+		],
+		levels,
+		canDisable: capabilities.thinkingCanDisable === true,
+		tools: capabilities.tools === true,
 		cost: {
 			input: number(pricing.input) ?? 0,
 			output: number(pricing.output) ?? 0,
@@ -131,6 +142,23 @@ async function fetchCatalog(): Promise<CatalogModel[]> {
 	return data.map(catalogModel).filter((model): model is CatalogModel => model !== undefined);
 }
 
+/** pi-ai's thinking levels, in the order the gateway names them too. */
+const LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * The model's thinking levels as pi-ai's map: a level the gateway serves maps to the gateway's own name for it, one it
+ * does not is `null` (unsupported), and `off` is unsupported where the gateway cannot turn thinking off. `undefined`
+ * where the gateway names none: pi-ai's provider defaults then apply.
+ */
+function thinkingOf(model: CatalogModel) {
+	if (model.levels.length === 0) return undefined;
+	const map: Record<string, string | null> = {};
+	for (const level of LEVELS) map[level] = model.levels.includes(level) ? level : null;
+	if (model.canDisable === true || model.levels.includes("none")) map.off = model.canDisable === true ? "none" : null;
+	else map.off = null;
+	return map;
+}
+
 /** The gateway's models as pi-ai's definition: every one speaks `openai-completions` at the gateway's address. */
 function definitionOf(model: CatalogModel) {
 	return {
@@ -144,6 +172,9 @@ function definitionOf(model: CatalogModel) {
 		cost: model.cost,
 		contextWindow: model.contextWindow,
 		maxTokens: model.maxTokens,
+		...(thinkingOf(model) === undefined ? {} : { thinkingLevelMap: thinkingOf(model) }),
+		// The gateway's own routes: a combo is a model that picks a provider, worth naming in a list.
+		...(model.ownedBy === "combo" ? { label: "combo" } : {}),
 	};
 }
 
@@ -242,6 +273,33 @@ export default defineFacet((host, self) => {
 				authorize: async () => ({
 					auth: { apiKey: (await readFile(GATEWAY_KEY_FILE, "utf8")).trim() },
 				}),
+				// The whole gateway: its own API, with its key, on its address only.
+				call: async ({ method, path, body }, _ctx) => {
+					const origin = GATEWAY_URL.replace(/\/v1\/*$/, "");
+					if (path.startsWith("/api/") === false && path.startsWith("/v1/") === false)
+						throw invalid("args", "ninerouter: a path under /api/ or /v1/ of the gateway");
+					const key = (await readFile(GATEWAY_KEY_FILE, "utf8")).trim();
+					const response = await fetch(`${origin}${path}`, {
+						method,
+						headers: {
+							authorization: `Bearer ${key}`,
+							...(body === undefined ? {} : { "content-type": "application/json" }),
+						},
+						...(body === undefined ? {} : { body: JSON.stringify(body) }),
+						signal: AbortSignal.timeout(120_000),
+					});
+					const type = response.headers.get("content-type") ?? "text/plain";
+					if (type.includes("json") || type.startsWith("text/"))
+						return {
+							status: response.status,
+							body: type.includes("json") ? await response.json() : await response.text(),
+						} as JsonValue;
+					return {
+						status: response.status,
+						mimeType: type,
+						base64: Buffer.from(await response.arrayBuffer()).toString("base64"),
+					} as JsonValue;
+				},
 				signInAgain: async () => {
 					throw invalid("args", "ninerouter: a gateway's key is its file's: edit it on the server");
 				},
