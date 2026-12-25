@@ -33,6 +33,9 @@ export default defineFacet((_host, self) => {
 	thingHarness(self, NinerouterKind, (things) => {
 		const nearest = things.at(-1);
 		return {
+			instructions:
+				"Ask the person before deleting keys, combos or connections, and before restarting or updating the " +
+				"gateway: it serves their models.",
 			description:
 				"9router gateway: its own API (`/api/` administration, `/v1/` chat, images, audio, embeddings, " +
 				"search, fetch) with its key, as `call` serves it.",
@@ -47,10 +50,16 @@ function gatewayTools(thing: IdOf<typeof NinerouterKind>) {
 		defineTool({
 			name: agentTool(NinerouterKind.name, "call"),
 			description:
-				"Calls the 9router gateway's own API with its key: any `path` under `/api/` (administration: combos, " +
-				"connections, keys, usage, models, settings, health) or `/v1/` (chat, images, audio, embeddings, search, " +
-				"fetch), any method, `body` sent as JSON. Answers `{ status, body }`, or `{ status, mimeType, base64 }` " +
-				"when the answer is a file (audio, an image).",
+				"Calls the 9router gateway's own API with its key, `body` sent as JSON (no file upload). Answers " +
+				"`{ status, body }`, or `{ status, mimeType, base64 }` for a file. Lists come as `body`, an array. " +
+				"Routes: GET /api/health. /api/combos (GET; POST `{ name, models: [model id], strategy? }`), " +
+				"DELETE /api/combos/{id}, GET /api/combos/presets. /api/connections (the provider accounts: `provider`, " +
+				"`isActive`, `testStatus`), DELETE /api/connections/{id}, POST /api/connections/{id}/test. " +
+				"/api/keys, DELETE /api/keys/{id}, GET /api/keys/{id}/budget|models. GET /api/models, " +
+				"/api/models/health|custom|alias|deprecations. GET /api/settings, /api/usage/chart|api-keys|{connectionId}. " +
+				"GET /v1/models (and /image, /tts, /stt, /embedding, /web), /v1/models/info?id=; POST /v1/chat/completions, " +
+				"/v1/images/generations, /v1/audio/speech, /v1/embeddings, /v1/search, /v1/web/fetch. For a route not " +
+				"listed: https://github.com/luqman-v1/9router-go/tree/main/skills.",
 			parameters: obj({
 				method: oneOf("GET", "POST", "PUT", "PATCH", "DELETE"),
 				path: str({ min: 1, max: 2000 }),
