@@ -168,7 +168,8 @@ function definitionOf(model: CatalogModel) {
 		provider: NINEROUTER_PROVIDER,
 		baseUrl: GATEWAY_URL,
 		reasoning: model.reasoning,
-		input: model.input,
+		// pi-ai takes `text` and `image` only.
+		input: model.input.filter((one) => one !== "pdf"),
 		cost: model.cost,
 		contextWindow: model.contextWindow,
 		maxTokens: model.maxTokens,
